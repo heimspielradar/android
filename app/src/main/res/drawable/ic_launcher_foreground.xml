@@ -1,11 +1,126 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Official HeimspielRadar logo (Radar + Basketball + Pin) fitted inside the 72dp adaptive icon safe zone -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <!-- Stylized radar pin / basketball icon -->
-    <path
-        android:fillColor="#F97316"
-        android:pathData="M54,24C39.64,24 28,35.64 28,50C28,67.5 54,86 54,86C54,86 80,67.5 80,50C80,35.64 68.36,24 54,24ZM54,60C48.48,60 44,55.52 44,50C44,44.48 48.48,40 54,40C59.52,40 64,44.48 64,50C64,55.52 59.52,60 54,60Z" />
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+
+    <group
+        android:pivotX="256"
+        android:pivotY="256"
+        android:scaleX="0.68"
+        android:scaleY="0.68">
+
+        <!-- Outer radar ring -->
+        <path
+            android:pathData="M256,46 A210,210 0 1,0 256,466 A210,210 0 1,0 256,46 Z"
+            android:strokeColor="#38BDF8"
+            android:strokeAlpha="0.85"
+            android:strokeWidth="6" />
+
+        <!-- Inner subtle radar ring -->
+        <path
+            android:pathData="M256,88 A168,168 0 1,0 256,424 A168,168 0 1,0 256,88 Z"
+            android:strokeColor="#38BDF8"
+            android:strokeAlpha="0.40"
+            android:strokeWidth="4" />
+
+        <!-- Radar sweep sector -->
+        <path
+            android:fillColor="#38BDF8"
+            android:fillAlpha="0.24"
+            android:pathData="M256,256 L256,46 A210,210 0 0,1 446,166 Z" />
+        <path
+            android:pathData="M256,256 L446,166"
+            android:strokeColor="#38BDF8"
+            android:strokeWidth="7"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M256,256 L256,46"
+            android:strokeColor="#38BDF8"
+            android:strokeAlpha="0.45"
+            android:strokeWidth="4"
+            android:strokeLineCap="round" />
+
+        <!-- Target brackets around basketball -->
+        <path
+            android:pathData="M122,180 A152,152 0 0,1 180,122"
+            android:strokeColor="#F97316"
+            android:strokeAlpha="0.85"
+            android:strokeWidth="6"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M390,332 A152,152 0 0,1 332,390"
+            android:strokeColor="#F97316"
+            android:strokeAlpha="0.85"
+            android:strokeWidth="6"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M180,390 A152,152 0 0,1 122,332"
+            android:strokeColor="#38BDF8"
+            android:strokeAlpha="0.7"
+            android:strokeWidth="6"
+            android:strokeLineCap="round" />
+
+        <!-- Center basketball -->
+        <path
+            android:fillColor="#F97316"
+            android:pathData="M256,144 A112,112 0 1,0 256,368 A112,112 0 1,0 256,144 Z" />
+        <!-- Highlight rim -->
+        <path
+            android:fillColor="#FDBA74"
+            android:fillAlpha="0.30"
+            android:pathData="M230,175 A60,60 0 1,0 230,275 A60,60 0 1,0 230,175 Z" />
+
+        <!-- Basketball seams -->
+        <group>
+            <clip-path android:pathData="M256,144 A112,112 0 1,0 256,368 A112,112 0 1,0 256,144 Z" />
+            <path
+                android:pathData="M136,256 L376,256"
+                android:strokeColor="#090D16"
+                android:strokeWidth="11"
+                android:strokeLineCap="round" />
+            <path
+                android:pathData="M256,136 L256,376"
+                android:strokeColor="#090D16"
+                android:strokeWidth="11"
+                android:strokeLineCap="round" />
+            <path
+                android:pathData="M160,160 C216,200 216,312 160,352"
+                android:strokeColor="#090D16"
+                android:strokeWidth="11"
+                android:strokeLineCap="round" />
+            <path
+                android:pathData="M352,160 C296,200 296,312 352,352"
+                android:strokeColor="#090D16"
+                android:strokeWidth="11"
+                android:strokeLineCap="round" />
+        </group>
+
+        <!-- Basketball outline -->
+        <path
+            android:pathData="M256,144 A112,112 0 1,0 256,368 A112,112 0 1,0 256,144 Z"
+            android:strokeColor="#090D16"
+            android:strokeWidth="10" />
+        <path
+            android:pathData="M256,139 A117,117 0 1,0 256,373 A117,117 0 1,0 256,139 Z"
+            android:strokeColor="#FB923C"
+            android:strokeAlpha="0.55"
+            android:strokeWidth="3.5" />
+
+        <!-- Map-Pin Beacon (Top Right) -->
+        <path
+            android:fillColor="#38BDF8"
+            android:fillAlpha="0.25"
+            android:pathData="M366,114 A30,30 0 1,0 366,174 A30,30 0 1,0 366,114 Z" />
+        <path
+            android:fillColor="#38BDF8"
+            android:pathData="M366,172 C366,172 340,146 340,128 C340,113.6 351.6,102 366,102 C380.4,102 392,113.6 392,128 C392,146 366,172 366,172 Z"
+            android:strokeColor="#020617"
+            android:strokeWidth="5" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M366,118 A10,10 0 1,0 366,138 A10,10 0 1,0 366,118 Z" />
+    </group>
 </vector>
