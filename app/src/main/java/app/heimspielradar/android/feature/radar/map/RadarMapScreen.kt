@@ -1,6 +1,7 @@
 package app.heimspielradar.android.feature.radar.map
 
 import android.graphics.Color as AndroidColor
+import android.util.Log
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -76,6 +77,7 @@ import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonOptions
 import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.Point
 
 private const val STYLE_OPENFREEMAP_BRIGHT = "https://tiles.openfreemap.org/styles/bright"
@@ -243,21 +245,25 @@ fun RadarMapScreen(
     LaunchedEffect(mapLibreMap, isStyleLoaded, venuePinsGeoJson) {
         if (!isStyleLoaded) return@LaunchedEffect
         val style = mapLibreMap?.style ?: return@LaunchedEffect
-        style.getSourceAs<GeoJsonSource>(VENUE_SOURCE_ID)?.setGeoJson(venuePinsGeoJson)
+        Log.d("RadarMap", "Updating venue pins: groups=${venueGroups.size}, matches=${matches.size}")
+        style.getSourceAs<GeoJsonSource>(VENUE_SOURCE_ID)
+            ?.setGeoJson(FeatureCollection.fromJson(venuePinsGeoJson))
     }
 
     // Update radius circle GeoJSON reactively
     LaunchedEffect(mapLibreMap, isStyleLoaded, radiusGeoJson) {
         if (!isStyleLoaded) return@LaunchedEffect
         val style = mapLibreMap?.style ?: return@LaunchedEffect
-        style.getSourceAs<GeoJsonSource>(RADIUS_SOURCE_ID)?.setGeoJson(radiusGeoJson)
+        style.getSourceAs<GeoJsonSource>(RADIUS_SOURCE_ID)
+            ?.setGeoJson(FeatureCollection.fromJson(radiusGeoJson))
     }
 
     // Update user GPS dot GeoJSON reactively
     LaunchedEffect(mapLibreMap, isStyleLoaded, userLocationGeoJson) {
         if (!isStyleLoaded) return@LaunchedEffect
         val style = mapLibreMap?.style ?: return@LaunchedEffect
-        style.getSourceAs<GeoJsonSource>(USER_LOCATION_SOURCE_ID)?.setGeoJson(userLocationGeoJson)
+        style.getSourceAs<GeoJsonSource>(USER_LOCATION_SOURCE_ID)
+            ?.setGeoJson(FeatureCollection.fromJson(userLocationGeoJson))
     }
 
     // Move/animate camera when centerLocation or radiusKm changes
@@ -514,7 +520,7 @@ private fun setupRadarMapLayers(
     palette: MapPalette,
 ) {
     // 1. Search radius circle source & layers
-    style.addSource(GeoJsonSource(RADIUS_SOURCE_ID, radiusGeoJson))
+    style.addSource(GeoJsonSource(RADIUS_SOURCE_ID, FeatureCollection.fromJson(radiusGeoJson)))
     style.addLayer(
         FillLayer(RADIUS_FILL_LAYER_ID, RADIUS_SOURCE_ID).withProperties(
             PropertyFactory.fillColor(palette.radiusColor),
@@ -530,7 +536,7 @@ private fun setupRadarMapLayers(
     )
 
     // 2. User GPS dot source & layers
-    style.addSource(GeoJsonSource(USER_LOCATION_SOURCE_ID, userLocationGeoJson))
+    style.addSource(GeoJsonSource(USER_LOCATION_SOURCE_ID, FeatureCollection.fromJson(userLocationGeoJson)))
     style.addLayer(
         CircleLayer(USER_LOCATION_HALO_LAYER_ID, USER_LOCATION_SOURCE_ID).withProperties(
             PropertyFactory.circleColor(AndroidColor.parseColor("#1A73E8")),
@@ -553,7 +559,13 @@ private fun setupRadarMapLayers(
         .withClusterMaxZoom(12)
         .withClusterRadius(48)
 
-    style.addSource(GeoJsonSource(VENUE_SOURCE_ID, venuePinsGeoJson, clusterOptions))
+    style.addSource(
+        GeoJsonSource(
+            VENUE_SOURCE_ID,
+            FeatureCollection.fromJson(venuePinsGeoJson),
+            clusterOptions,
+        ),
+    )
 
     // Followed-team halo ring behind individual pins
     style.addLayer(
@@ -561,13 +573,13 @@ private fun setupRadarMapLayers(
             .withFilter(
                 Expression.all(
                     Expression.not(Expression.has("point_count")),
-                    Expression.eq(Expression.get("hasFollowedTeam"), Expression.literal(true)),
+                    Expression.toBool(Expression.get("hasFollowedTeam")),
                 ),
             )
             .withProperties(
                 PropertyFactory.circleColor(palette.followedHaloColor),
-                PropertyFactory.circleOpacity(0.28f),
-                PropertyFactory.circleRadius(15f),
+                PropertyFactory.circleOpacity(0.32f),
+                PropertyFactory.circleRadius(17f),
                 PropertyFactory.circleStrokeColor(palette.followedHaloColor),
                 PropertyFactory.circleStrokeWidth(2.5f),
             ),
@@ -580,18 +592,18 @@ private fun setupRadarMapLayers(
             .withProperties(
                 PropertyFactory.circleColor(
                     Expression.switchCase(
-                        Expression.eq(Expression.get("hasTopMatch"), Expression.literal(true)),
+                        Expression.toBool(Expression.get("hasTopMatch")),
                         Expression.color(palette.topMatchPinColor),
                         Expression.color(palette.primaryPinColor),
                     ),
                 ),
                 PropertyFactory.circleRadius(
                     Expression.switchCase(
-                        Expression.eq(Expression.get("hasTopMatch"), Expression.literal(true)),
-                        Expression.literal(10.5f),
-                        Expression.eq(Expression.get("isMarathon"), Expression.literal(true)),
-                        Expression.literal(10f),
-                        Expression.literal(8.5f),
+                        Expression.toBool(Expression.get("hasTopMatch")),
+                        Expression.literal(11.5f),
+                        Expression.toBool(Expression.get("isMarathon")),
+                        Expression.literal(11f),
+                        Expression.literal(9.5f),
                     ),
                 ),
                 PropertyFactory.circleStrokeColor(palette.strokeColor),
@@ -605,18 +617,18 @@ private fun setupRadarMapLayers(
             .withFilter(
                 Expression.all(
                     Expression.not(Expression.has("point_count")),
-                    Expression.eq(Expression.get("isMarathon"), Expression.literal(true)),
+                    Expression.toBool(Expression.get("isMarathon")),
                 ),
             )
             .withProperties(
                 PropertyFactory.textField(Expression.get("marathonLabel")),
-                PropertyFactory.textFont(arrayOf("Noto Sans Bold", "Noto Sans Regular")),
+                PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
                 PropertyFactory.textSize(12f),
                 PropertyFactory.textColor(palette.labelTextColor),
                 PropertyFactory.textHaloColor(palette.labelHaloColor),
                 PropertyFactory.textHaloWidth(1.8f),
                 PropertyFactory.textAnchor(Property.TEXT_ANCHOR_BOTTOM),
-                PropertyFactory.textOffset(arrayOf(0f, -1.1f)),
+                PropertyFactory.textOffset(arrayOf(0f, -1.2f)),
                 PropertyFactory.textAllowOverlap(true),
                 PropertyFactory.textIgnorePlacement(true),
             ),
@@ -630,7 +642,7 @@ private fun setupRadarMapLayers(
                 PropertyFactory.circleColor(palette.clusterColor),
                 PropertyFactory.circleRadius(
                     Expression.step(
-                        Expression.get("point_count"),
+                        Expression.toNumber(Expression.get("point_count")),
                         Expression.literal(18f),
                         Expression.stop(10, 22f),
                         Expression.stop(25, 26f),
@@ -646,8 +658,8 @@ private fun setupRadarMapLayers(
         SymbolLayer(CLUSTER_COUNT_LAYER_ID, VENUE_SOURCE_ID)
             .withFilter(Expression.has("point_count"))
             .withProperties(
-                PropertyFactory.textField(Expression.get("point_count_abbreviated")),
-                PropertyFactory.textFont(arrayOf("Noto Sans Bold", "Noto Sans Regular")),
+                PropertyFactory.textField(Expression.toString(Expression.get("point_count_abbreviated"))),
+                PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
                 PropertyFactory.textSize(13f),
                 PropertyFactory.textColor(AndroidColor.WHITE),
                 PropertyFactory.textAllowOverlap(true),
