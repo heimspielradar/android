@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Stylized radar pin / basketball icon -->
+    <path
+        android:fillColor="#F97316"
+        android:pathData="M54,24C39.64,24 28,35.64 28,50C28,67.5 54,86 54,86C54,86 80,67.5 80,50C80,35.64 68.36,24 54,24ZM54,60C48.48,60 44,55.52 44,50C44,44.48 48.48,40 54,40C59.52,40 64,44.48 64,50C64,55.52 59.52,60 54,60Z" />
+</vector>

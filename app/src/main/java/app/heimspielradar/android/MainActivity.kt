@@ -1,0 +1,22 @@
+package app.heimspielradar.android
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import app.heimspielradar.android.core.designsystem.HeimspielRadarTheme
+import app.heimspielradar.android.navigation.HeimspielRadarShell
+import dagger.hilt.android.AndroidEntryPoint
+
+@AndroidEntryPoint
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            HeimspielRadarTheme {
+                HeimspielRadarShell()
+            }
+        }
+    }
+}
