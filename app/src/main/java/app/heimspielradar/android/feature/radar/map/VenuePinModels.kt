@@ -105,6 +105,14 @@ fun buildVenuePinsGeoJson(groups: List<VenuePinGroup>): String {
                                     put("marathonLabel", if (group.isMarathon) "🔥 ${group.matchCount}" else "")
                                     put("hasTopMatch", group.hasTopMatch)
                                     put("hasFollowedTeam", group.hasFollowedTeam)
+                                    put(
+                                        "pinIcon",
+                                        MapPinBitmapFactory.pinImageId(
+                                            hasTopMatch = group.hasTopMatch,
+                                            hasFollowedTeam = group.hasFollowedTeam,
+                                            matchCount = group.matchCount,
+                                        ),
+                                    )
                                 },
                             )
                         },

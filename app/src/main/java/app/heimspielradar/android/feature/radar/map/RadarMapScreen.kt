@@ -131,6 +131,7 @@ fun RadarMapScreen(
     onClearFocusedVenue: () -> Unit,
 ) {
     val context = LocalContext.current
+    val density = context.resources.displayMetrics.density
     val lifecycleOwner = LocalLifecycleOwner.current
     val isDarkSystem = isSystemInDarkTheme()
     val useDarkStyle = mapThemeMode == MapThemeMode.FOLLOW_SYSTEM && isDarkSystem
@@ -230,12 +231,14 @@ fun RadarMapScreen(
         val map = mapLibreMap ?: return@LaunchedEffect
         isStyleLoaded = false
         map.setStyle(Style.Builder().fromUri(styleUrl)) { style ->
+            registerVenuePinImages(style, latestVenueGroups, density)
             setupRadarMapLayers(
                 style = style,
                 radiusGeoJson = latestRadiusGeoJson,
                 venuePinsGeoJson = latestVenuePinsGeoJson,
                 userLocationGeoJson = latestUserLocationGeoJson,
                 palette = latestPalette,
+                density = density,
             )
             isStyleLoaded = true
         }
@@ -245,6 +248,7 @@ fun RadarMapScreen(
     LaunchedEffect(mapLibreMap, isStyleLoaded, venuePinsGeoJson) {
         if (!isStyleLoaded) return@LaunchedEffect
         val style = mapLibreMap?.style ?: return@LaunchedEffect
+        registerVenuePinImages(style, venueGroups, density)
         Log.d("RadarMap", "Updating venue pins: groups=${venueGroups.size}, matches=${matches.size}")
         style.getSourceAs<GeoJsonSource>(VENUE_SOURCE_ID)
             ?.setGeoJson(FeatureCollection.fromJson(venuePinsGeoJson))
@@ -512,12 +516,45 @@ private fun TopMapStatusPill(
     }
 }
 
+private fun registerVenuePinImages(
+    style: Style,
+    venueGroups: List<VenuePinGroup>,
+    density: Float,
+) {
+    if (style.getImage(MapPinBitmapFactory.CLUSTER_IMAGE_ID) == null) {
+        style.addImage(
+            MapPinBitmapFactory.CLUSTER_IMAGE_ID,
+            MapPinBitmapFactory.createClusterBadgeBitmap(density),
+        )
+    }
+
+    for (group in venueGroups) {
+        val imageId = MapPinBitmapFactory.pinImageId(
+            hasTopMatch = group.hasTopMatch,
+            hasFollowedTeam = group.hasFollowedTeam,
+            matchCount = group.matchCount,
+        )
+        if (style.getImage(imageId) == null) {
+            style.addImage(
+                imageId,
+                MapPinBitmapFactory.createVenuePinBitmap(
+                    density = density,
+                    hasTopMatch = group.hasTopMatch,
+                    hasFollowedTeam = group.hasFollowedTeam,
+                    matchCount = group.matchCount,
+                ),
+            )
+        }
+    }
+}
+
 private fun setupRadarMapLayers(
     style: Style,
     radiusGeoJson: String,
     venuePinsGeoJson: String,
     userLocationGeoJson: String,
     palette: MapPalette,
+    density: Float,
 ) {
     // 1. Search radius circle source & layers
     style.addSource(GeoJsonSource(RADIUS_SOURCE_ID, FeatureCollection.fromJson(radiusGeoJson)))
@@ -553,7 +590,7 @@ private fun setupRadarMapLayers(
         ),
     )
 
-    // 3. Clustered venue pins source & layers
+    // 3. Clustered venue pins source & web-style basketball pin SymbolLayers
     val clusterOptions = GeoJsonOptions()
         .withCluster(true)
         .withClusterMaxZoom(12)
@@ -567,100 +604,56 @@ private fun setupRadarMapLayers(
         ),
     )
 
-    // Followed-team halo ring behind individual pins
-    style.addLayer(
-        CircleLayer(VENUE_FOLLOWED_HALO_LAYER_ID, VENUE_SOURCE_ID)
-            .withFilter(
-                Expression.all(
-                    Expression.not(Expression.has("point_count")),
-                    Expression.toBool(Expression.get("hasFollowedTeam")),
-                ),
-            )
-            .withProperties(
-                PropertyFactory.circleColor(palette.followedHaloColor),
-                PropertyFactory.circleOpacity(0.32f),
-                PropertyFactory.circleRadius(17f),
-                PropertyFactory.circleStrokeColor(palette.followedHaloColor),
-                PropertyFactory.circleStrokeWidth(2.5f),
-            ),
-    )
+    // Render pixel ratio normalization so bitmaps match crisp dp sizes on any screen density
+    val iconScale = 1f / density.coerceIn(2f, 3.5f) * 2.2f
 
-    // Individual venue pins (color-coded: Top-Match accent vs primary)
+    // Individual venue basketball/star teardrop pins (with built-in glow, halo & 🔥 N badge)
     style.addLayer(
-        CircleLayer(VENUE_PIN_LAYER_ID, VENUE_SOURCE_ID)
+        SymbolLayer(VENUE_PIN_LAYER_ID, VENUE_SOURCE_ID)
             .withFilter(Expression.not(Expression.has("point_count")))
             .withProperties(
-                PropertyFactory.circleColor(
+                PropertyFactory.iconImage(Expression.get("pinIcon")),
+                PropertyFactory.iconSize(
                     Expression.switchCase(
                         Expression.toBool(Expression.get("hasTopMatch")),
-                        Expression.color(palette.topMatchPinColor),
-                        Expression.color(palette.primaryPinColor),
+                        Expression.literal(iconScale * 1.12f),
+                        Expression.literal(iconScale),
                     ),
                 ),
-                PropertyFactory.circleRadius(
+                PropertyFactory.iconAnchor(Property.ICON_ANCHOR_BOTTOM),
+                PropertyFactory.iconAllowOverlap(true),
+                PropertyFactory.iconIgnorePlacement(true),
+                PropertyFactory.symbolSortKey(
                     Expression.switchCase(
                         Expression.toBool(Expression.get("hasTopMatch")),
-                        Expression.literal(11.5f),
-                        Expression.toBool(Expression.get("isMarathon")),
-                        Expression.literal(11f),
-                        Expression.literal(9.5f),
+                        Expression.literal(20f),
+                        Expression.toBool(Expression.get("hasFollowedTeam")),
+                        Expression.literal(15f),
+                        Expression.literal(10f),
                     ),
                 ),
-                PropertyFactory.circleStrokeColor(palette.strokeColor),
-                PropertyFactory.circleStrokeWidth(2.5f),
             ),
     )
 
-    // Heimspieltag-Marathon label ("🔥 N") for venues with matchCount >= 2
+    // Orange gradient cluster badges + bold white count
     style.addLayer(
-        SymbolLayer(VENUE_MARATHON_LABEL_LAYER_ID, VENUE_SOURCE_ID)
-            .withFilter(
-                Expression.all(
-                    Expression.not(Expression.has("point_count")),
-                    Expression.toBool(Expression.get("isMarathon")),
-                ),
-            )
-            .withProperties(
-                PropertyFactory.textField(Expression.get("marathonLabel")),
-                PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
-                PropertyFactory.textSize(12f),
-                PropertyFactory.textColor(palette.labelTextColor),
-                PropertyFactory.textHaloColor(palette.labelHaloColor),
-                PropertyFactory.textHaloWidth(1.8f),
-                PropertyFactory.textAnchor(Property.TEXT_ANCHOR_BOTTOM),
-                PropertyFactory.textOffset(arrayOf(0f, -1.2f)),
-                PropertyFactory.textAllowOverlap(true),
-                PropertyFactory.textIgnorePlacement(true),
-            ),
-    )
-
-    // Cluster circles
-    style.addLayer(
-        CircleLayer(CLUSTER_CIRCLE_LAYER_ID, VENUE_SOURCE_ID)
+        SymbolLayer(CLUSTER_CIRCLE_LAYER_ID, VENUE_SOURCE_ID)
             .withFilter(Expression.has("point_count"))
             .withProperties(
-                PropertyFactory.circleColor(palette.clusterColor),
-                PropertyFactory.circleRadius(
+                PropertyFactory.iconImage(MapPinBitmapFactory.CLUSTER_IMAGE_ID),
+                PropertyFactory.iconSize(
                     Expression.step(
                         Expression.toNumber(Expression.get("point_count")),
-                        Expression.literal(18f),
-                        Expression.stop(10, 22f),
-                        Expression.stop(25, 26f),
+                        Expression.literal(iconScale * 0.95f),
+                        Expression.stop(10, iconScale * 1.08f),
+                        Expression.stop(25, iconScale * 1.2f),
                     ),
                 ),
-                PropertyFactory.circleStrokeColor(palette.strokeColor),
-                PropertyFactory.circleStrokeWidth(2.5f),
-            ),
-    )
-
-    // Cluster count labels
-    style.addLayer(
-        SymbolLayer(CLUSTER_COUNT_LAYER_ID, VENUE_SOURCE_ID)
-            .withFilter(Expression.has("point_count"))
-            .withProperties(
+                PropertyFactory.iconAllowOverlap(true),
+                PropertyFactory.iconIgnorePlacement(true),
                 PropertyFactory.textField(Expression.toString(Expression.get("point_count_abbreviated"))),
                 PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
-                PropertyFactory.textSize(13f),
+                PropertyFactory.textSize(14f),
                 PropertyFactory.textColor(AndroidColor.WHITE),
                 PropertyFactory.textAllowOverlap(true),
                 PropertyFactory.textIgnorePlacement(true),
