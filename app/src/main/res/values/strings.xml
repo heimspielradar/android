@@ -3,4 +3,5 @@
     <string name="tab_map">Karte</string>
     <string name="tab_list">Liste</string>
     <string name="tab_favorites">Favoriten</string>
+    <string name="tab_settings">Einstellungen</string>
 </resources>

@@ -20,22 +20,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -49,17 +45,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.heimspielradar.android.core.domain.model.DatePreset
 import app.heimspielradar.android.core.domain.model.GeoPoint
 import app.heimspielradar.android.core.domain.model.MapThemeMode
-import app.heimspielradar.android.core.domain.model.Match
 import app.heimspielradar.android.core.domain.model.Team
 import app.heimspielradar.android.core.domain.query.MatchQueryEngine
+import app.heimspielradar.android.feature.radar.RadarUiState
+import app.heimspielradar.android.feature.radar.filter.DatePresetChipsRow
+import app.heimspielradar.android.feature.radar.filter.FloatingFilterPill
+import app.heimspielradar.android.feature.radar.filter.RadarSearchBar
 import app.heimspielradar.android.feature.radar.venue.VenueBottomSheet
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
@@ -113,23 +112,29 @@ private data class MapPalette(
 
 @Composable
 fun RadarMapScreen(
-    matches: List<Match>,
-    centerLocation: GeoPoint,
-    userLocation: GeoPoint?,
-    radiusKm: Double,
-    showRadiusCircle: Boolean,
-    mapThemeMode: MapThemeMode,
-    followedTeamIds: Set<Int>,
-    focusedVenueId: Int?,
-    activeFilterCount: Int,
-    isLoading: Boolean,
+    uiState: RadarUiState,
     onSearchArea: (Double, Double) -> Unit,
     onMyLocationClick: () -> Unit,
+    onSelectLocation: (GeoPoint) -> Unit,
+    onSearchPlaces: (String) -> Unit,
+    onSearchTeams: (String) -> Unit,
+    onSelectTeamQuery: (String) -> Unit,
+    onClearSuggestions: () -> Unit,
+    onSetDatePreset: (DatePreset) -> Unit,
     onOpenFilters: () -> Unit,
     onMatchClick: (Int) -> Unit,
     onToggleFollowTeam: (Team, Boolean) -> Unit,
     onClearFocusedVenue: () -> Unit,
 ) {
+    val matches = uiState.filteredMatches
+    val centerLocation = uiState.location
+    val userLocation = uiState.userLocation
+    val radiusKm = uiState.radiusKm
+    val showRadiusCircle = uiState.showRadiusCircle
+    val mapThemeMode = uiState.mapThemeMode
+    val followedTeamIds = uiState.followedTeamIds
+    val focusedVenueId = uiState.focusedVenueId
+
     val context = LocalContext.current
     val density = context.resources.displayMetrics.density
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -349,24 +354,37 @@ fun RadarMapScreen(
             },
         )
 
-        // Top Floating Pill + "In diesem Bereich suchen" Chip
+        // Top Floating Overlay: Unified Search Bar, Date Presets, Pan-Search & Smart Empty Banner
         Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(top = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            TopMapStatusPill(
-                locationLabel = centerLocation.label.ifBlank { "Aktueller Bereich" },
-                matchCount = matches.size,
-                activeFilterCount = activeFilterCount,
-                isLoading = isLoading,
-                onOpenFilters = onOpenFilters,
+            RadarSearchBar(
+                locationLabel = uiState.location.label,
+                radiusKm = uiState.radiusKm,
+                placeSuggestions = uiState.placeSuggestions,
+                teamSuggestions = uiState.teamSuggestions,
+                isLocating = uiState.isLocating,
+                isSearching = uiState.isSearchingPlaces || uiState.isSearchingTeams,
+                onSearchPlaces = onSearchPlaces,
+                onSearchTeams = onSearchTeams,
+                onSelectLocation = onSelectLocation,
+                onSelectTeamQuery = onSelectTeamQuery,
+                onClearSuggestions = onClearSuggestions,
+                onLocateMe = onMyLocationClick,
+                modifier = Modifier.padding(horizontal = 16.dp),
             )
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
+
+            DatePresetChipsRow(
+                selectedPreset = uiState.datePreset,
+                onSelectPreset = onSetDatePreset,
+            )
 
             AnimatedVisibility(
                 visible = pannedSearchTarget != null,
@@ -380,6 +398,7 @@ fun RadarMapScreen(
                         onSearchArea(target.latitude, target.longitude)
                     },
                     shape = RoundedCornerShape(24.dp),
+                    modifier = Modifier.padding(top = 6.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Search,
@@ -390,9 +409,66 @@ fun RadarMapScreen(
                     Text(text = "In diesem Bereich suchen")
                 }
             }
+
+            AnimatedVisibility(
+                visible = uiState.filteredMatches.isEmpty() && !uiState.isLoading && pannedSearchTarget == null,
+                enter = fadeIn() + slideInVertically { -it / 2 },
+                exit = fadeOut() + slideOutVertically { -it / 2 },
+            ) {
+                val quickSwitchPreset = if (uiState.datePreset != DatePreset.NEXT_WEEKEND) {
+                    DatePreset.NEXT_WEEKEND
+                } else {
+                    DatePreset.ALL
+                }
+                val quickSwitchLabel = if (quickSwitchPreset == DatePreset.NEXT_WEEKEND) {
+                    "Nächstes WE"
+                } else {
+                    "Alle"
+                }
+
+                Surface(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+                    shadowElevation = 4.dp,
+                    tonalElevation = 3.dp,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = "Keine Spiele für diesen Zeitraum",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton(
+                            onClick = { onSetDatePreset(quickSwitchPreset) },
+                        ) {
+                            Text(
+                                text = quickSwitchLabel,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+            }
         }
 
-        // Bottom-End "Mein Standort" FAB
+        // Bottom-Center Floating Filter Pill
+        FloatingFilterPill(
+            activeFilterCount = uiState.activeFilterCount,
+            matchCount = uiState.filteredMatches.size,
+            onClick = onOpenFilters,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 16.dp),
+        )
+
+        // Bottom-End "Mein Standort" FAB matched to Filter Pill height (46.dp)
         FloatingActionButton(
             onClick = {
                 userLocation?.let { loc ->
@@ -408,13 +484,16 @@ fun RadarMapScreen(
             },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(16.dp),
+                .padding(end = 16.dp, bottom = 16.dp)
+                .size(46.dp),
+            shape = CircleShape,
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             contentColor = MaterialTheme.colorScheme.primary,
         ) {
             Icon(
                 imageVector = Icons.Rounded.MyLocation,
                 contentDescription = "Mein Standort",
+                modifier = Modifier.size(20.dp),
             )
         }
     }
@@ -437,82 +516,6 @@ fun RadarMapScreen(
             },
             onToggleFollowTeam = onToggleFollowTeam,
         )
-    }
-}
-
-@Composable
-private fun TopMapStatusPill(
-    locationLabel: String,
-    matchCount: Int,
-    activeFilterCount: Int,
-    isLoading: Boolean,
-    onOpenFilters: () -> Unit,
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
-        shadowElevation = 4.dp,
-        tonalElevation = 3.dp,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.LocationOn,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-                tint = MaterialTheme.colorScheme.primary,
-            )
-
-            Spacer(modifier = Modifier.width(10.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = locationLabel,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = if (matchCount == 1) "1 Spiel" else "$matchCount Spiele",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (isLoading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(12.dp),
-                            strokeWidth = 1.8.dp,
-                        )
-                    }
-                }
-            }
-
-            IconButton(onClick = onOpenFilters) {
-                BadgedBox(
-                    badge = {
-                        if (activeFilterCount > 0) {
-                            Badge {
-                                Text(text = activeFilterCount.toString())
-                            }
-                        }
-                    },
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Tune,
-                        contentDescription = "Filter öffnen",
-                    )
-                }
-            }
-        }
     }
 }
 
@@ -561,14 +564,14 @@ private fun setupRadarMapLayers(
     style.addLayer(
         FillLayer(RADIUS_FILL_LAYER_ID, RADIUS_SOURCE_ID).withProperties(
             PropertyFactory.fillColor(palette.radiusColor),
-            PropertyFactory.fillOpacity(0.08f),
+            PropertyFactory.fillOpacity(0.045f),
         ),
     )
     style.addLayer(
         LineLayer(RADIUS_LINE_LAYER_ID, RADIUS_SOURCE_ID).withProperties(
             PropertyFactory.lineColor(palette.radiusColor),
-            PropertyFactory.lineWidth(2f),
-            PropertyFactory.lineOpacity(0.55f),
+            PropertyFactory.lineWidth(1.5f),
+            PropertyFactory.lineOpacity(0.38f),
         ),
     )
 

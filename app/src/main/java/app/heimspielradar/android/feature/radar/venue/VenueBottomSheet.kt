@@ -1,5 +1,6 @@
 package app.heimspielradar.android.feature.radar.venue
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,13 +22,15 @@ import androidx.compose.material.icons.rounded.Directions
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Whatshot
+import androidx.compose.material3.Button
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -36,8 +39,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import app.heimspielradar.android.core.domain.model.Match
 import app.heimspielradar.android.core.domain.model.Team
@@ -66,10 +72,13 @@ fun VenueBottomSheet(
         matches.sortedWith(MatchQueryEngine::compareMatchesChronologically)
     }
 
-    val cityLine = remember(venue.postalCode, venue.city) {
-        listOf(venue.postalCode, venue.city)
+    val formattedAddress = remember(venue.street, venue.postalCode, venue.city) {
+        val cityLine = listOf(venue.postalCode, venue.city)
             .filter { it.isNotBlank() }
             .joinToString(" ")
+        listOf(venue.street, cityLine)
+            .filter { it.isNotBlank() }
+            .joinToString(", ")
     }
 
     val formattedDistance = remember(distanceKm) {
@@ -92,59 +101,81 @@ fun VenueBottomSheet(
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = venue.name.ifBlank { "Spielhalle" },
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+
+                if (formattedAddress.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.LocationOn,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         Text(
-                            text = venue.name.ifBlank { "Spielhalle" },
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold,
+                            text = formattedAddress,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (venue.street.isNotBlank()) {
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = venue.street,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (cityLine.isNotBlank()) {
-                            Text(
-                                text = cityLine,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
                     }
+                }
 
-                    if (formattedDistance != null) {
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                if (formattedDistance != null || sortedMatches.size >= 2) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (formattedDistance != null) {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer,
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.LocationOn,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(14.dp),
-                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                )
                                 Text(
                                     text = formattedDistance,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                 )
+                            }
+                        }
+
+                        if (sortedMatches.size >= 2) {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.tertiaryContainer,
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Whatshot,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(15.dp),
+                                        tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    )
+                                    Text(
+                                        text = "Heimspieltag · ${sortedMatches.size} Spiele",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    )
+                                }
                             }
                         }
                     }
@@ -152,54 +183,31 @@ fun VenueBottomSheet(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                Button(
+                    onClick = { openMapsNavigation(context, venue) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    shape = RoundedCornerShape(14.dp),
                 ) {
-                    FilledTonalButton(
-                        onClick = { openMapsNavigation(context, venue) },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Directions,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(text = "Route starten")
-                    }
-
-                    if (sortedMatches.size >= 2) {
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.tertiaryContainer,
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Whatshot,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                                )
-                                Text(
-                                    text = "${sortedMatches.size} Spiele",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                )
-                            }
-                        }
-                    }
+                    Icon(
+                        imageVector = Icons.Rounded.Directions,
+                        contentDescription = null,
+                        modifier = Modifier.size(19.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Route starten",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
-            HorizontalDivider()
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+            )
 
             Text(
                 text = if (sortedMatches.size == 1) {
@@ -208,27 +216,25 @@ fun VenueBottomSheet(
                     "${sortedMatches.size} Spiele in dieser Halle"
                 },
                 style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 6.dp),
             )
 
             LazyColumn(
                 modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(bottom = 24.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(
                     items = sortedMatches,
                     key = { it.id },
                 ) { match ->
-                    VenueMatchRow(
+                    VenueMatchCard(
                         match = match,
                         followedTeamIds = followedTeamIds,
                         onMatchClick = { onMatchClick(match.id) },
                         onToggleFollowTeam = onToggleFollowTeam,
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                     )
                 }
             }
@@ -237,7 +243,7 @@ fun VenueBottomSheet(
 }
 
 @Composable
-private fun VenueMatchRow(
+private fun VenueMatchCard(
     match: Match,
     followedTeamIds: Set<Int>,
     onMatchClick: () -> Unit,
@@ -252,84 +258,146 @@ private fun VenueMatchRow(
         match.homeTeam
     }
 
-    val kickoffLabel = remember(match.kickoffDate, match.kickoffTime) {
-        formatGermanKickoff(match.kickoffDate, match.kickoffTime)
+    val kickoffDateLabel = remember(match.kickoffDate) {
+        formatGermanShortDate(match.kickoffDate)
+    }
+    val kickoffTimeLabel = remember(match.kickoffTime) {
+        formatGermanKickoffTime(match.kickoffTime)
     }
 
-    Row(
+    val matchupText = remember(match.homeTeam.name, match.guestTeam.name) {
+        buildAnnotatedString {
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
+                append(match.homeTeam.name)
+            }
+            withStyle(SpanStyle(fontWeight = FontWeight.Normal)) {
+                append(" vs. ")
+            }
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
+                append(match.guestTeam.name)
+            }
+        }
+    }
+
+    OutlinedCard(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onMatchClick)
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .clickable(onClick = onMatchClick),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.outlinedCardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+        border = BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+        ),
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // Compact left time/date column
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                modifier = Modifier.width(68.dp),
             ) {
-                Text(
-                    text = kickoffLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold,
-                )
-
-                if (match.isFeatured) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.tertiaryContainer,
-                    ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = kickoffTimeLabel ?: "Offen",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                    )
+                    if (kickoffDateLabel != null) {
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "Topspiel",
+                            text = kickoffDateLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.width(12.dp))
 
-            Text(
-                text = "${match.homeTeam.name} vs. ${match.guestTeam.name}",
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-
-            val leagueName = match.league?.name
-            if (!leagueName.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(2.dp))
+            // Center matchup + badges
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = leagueName,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    text = matchupText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-            }
-        }
 
-        IconButton(
-            onClick = { onToggleFollowTeam(favoriteTargetTeam, !isAnyFollowed) },
-        ) {
-            Icon(
-                imageVector = if (isAnyFollowed) Icons.Rounded.Star else Icons.Outlined.StarBorder,
-                contentDescription = if (isAnyFollowed) {
-                    "${favoriteTargetTeam.name} nicht mehr folgen"
-                } else {
-                    "${favoriteTargetTeam.name} folgen"
-                },
-                tint = if (isAnyFollowed) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            )
+                val leagueName = match.league?.name?.takeIf { it.isNotBlank() }
+                if (leagueName != null || match.isFeatured) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (match.isFeatured) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = MaterialTheme.colorScheme.tertiaryContainer,
+                            ) {
+                                Text(
+                                    text = "Topspiel",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+
+                        if (leagueName != null) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                modifier = Modifier.weight(1f, fill = false),
+                            ) {
+                                Text(
+                                    text = leagueName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            IconButton(
+                onClick = { onToggleFollowTeam(favoriteTargetTeam, !isAnyFollowed) },
+            ) {
+                Icon(
+                    imageVector = if (isAnyFollowed) Icons.Rounded.Star else Icons.Outlined.StarBorder,
+                    contentDescription = if (isAnyFollowed) {
+                        "${favoriteTargetTeam.name} nicht mehr folgen"
+                    } else {
+                        "${favoriteTargetTeam.name} folgen"
+                    },
+                    tint = if (isAnyFollowed) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
         }
     }
 }
@@ -337,21 +405,12 @@ private fun VenueMatchRow(
 private val GERMAN_SHORT_DATE_FORMATTER: DateTimeFormatter =
     DateTimeFormatter.ofPattern("EEE, dd.MM.", Locale.GERMANY)
 
-private fun formatGermanKickoff(kickoffDate: String?, kickoffTime: String?): String {
-    val formattedDate = kickoffDate?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
+private fun formatGermanShortDate(kickoffDate: String?): String? =
+    kickoffDate?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
         runCatching {
             LocalDate.parse(raw).format(GERMAN_SHORT_DATE_FORMATTER)
         }.getOrDefault(raw)
     }
 
-    val formattedTime = kickoffTime?.trim()
-        ?.takeIf { it.isNotEmpty() && it != "00:00" }
-        ?.let { "$it Uhr" }
-
-    return when {
-        formattedDate != null && formattedTime != null -> "$formattedDate · $formattedTime"
-        formattedDate != null -> formattedDate
-        formattedTime != null -> formattedTime
-        else -> "Termin offen"
-    }
-}
+private fun formatGermanKickoffTime(kickoffTime: String?): String? =
+    kickoffTime?.trim()?.takeIf { it.isNotEmpty() && it != "00:00" }

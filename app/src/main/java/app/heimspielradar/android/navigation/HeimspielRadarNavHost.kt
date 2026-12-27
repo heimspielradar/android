@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -42,6 +43,7 @@ import app.heimspielradar.android.feature.radar.RadarViewModel
 import app.heimspielradar.android.feature.radar.filter.FilterBottomSheet
 import app.heimspielradar.android.feature.radar.list.MatchListScreen
 import app.heimspielradar.android.feature.radar.map.RadarMapScreen
+import app.heimspielradar.android.feature.settings.SettingsScreen
 import kotlinx.serialization.Serializable
 
 sealed interface Route {
@@ -53,6 +55,9 @@ sealed interface Route {
 
     @Serializable
     data object FavoritesTab : Route
+
+    @Serializable
+    data object SettingsTab : Route
 
     @Serializable
     data class MatchDetail(val matchId: Int) : Route
@@ -68,6 +73,7 @@ private val topLevelDestinations = listOf(
     TopLevelDestination(Route.MapTab, R.string.tab_map, Icons.Default.Map),
     TopLevelDestination(Route.ListTab, R.string.tab_list, Icons.AutoMirrored.Filled.FormatListBulleted),
     TopLevelDestination(Route.FavoritesTab, R.string.tab_favorites, Icons.Default.Star),
+    TopLevelDestination(Route.SettingsTab, R.string.tab_settings, Icons.Default.Settings),
 )
 
 @Composable
@@ -142,18 +148,15 @@ fun HeimspielRadarShell(
         ) {
             composable<Route.MapTab> {
                 RadarMapScreen(
-                    matches = uiState.filteredMatches,
-                    centerLocation = uiState.location,
-                    userLocation = uiState.userLocation,
-                    radiusKm = uiState.radiusKm,
-                    showRadiusCircle = uiState.showRadiusCircle,
-                    mapThemeMode = uiState.mapThemeMode,
-                    followedTeamIds = uiState.followedTeamIds,
-                    focusedVenueId = uiState.focusedVenueId,
-                    activeFilterCount = uiState.activeFilterCount,
-                    isLoading = uiState.isLoading,
+                    uiState = uiState,
                     onSearchArea = radarViewModel::searchArea,
                     onMyLocationClick = radarViewModel::locateMe,
+                    onSelectLocation = radarViewModel::selectLocation,
+                    onSearchPlaces = radarViewModel::searchPlaces,
+                    onSearchTeams = radarViewModel::searchTeams,
+                    onSelectTeamQuery = radarViewModel::setTeamQuery,
+                    onClearSuggestions = radarViewModel::clearSearchSuggestions,
+                    onSetDatePreset = radarViewModel::setDatePreset,
                     onOpenFilters = { showMapFilterSheet = true },
                     onMatchClick = { matchId ->
                         navController.navigate(Route.MatchDetail(matchId))
@@ -219,7 +222,10 @@ fun HeimspielRadarShell(
 
             composable<Route.FavoritesTab> {
                 FavoritesScreen(
-                    onShowFollowedMatches = {
+                    onMatchClick = { matchId ->
+                        navController.navigate(Route.MatchDetail(matchId))
+                    },
+                    onShowFollowedInList = {
                         radarViewModel.setOnlyFollowedTeams(true)
                         navController.navigate(Route.ListTab) {
                             popUpTo(navController.graph.findStartDestination().id) {
@@ -230,6 +236,10 @@ fun HeimspielRadarShell(
                         }
                     },
                 )
+            }
+
+            composable<Route.SettingsTab> {
+                SettingsScreen()
             }
 
             composable<Route.MatchDetail>(

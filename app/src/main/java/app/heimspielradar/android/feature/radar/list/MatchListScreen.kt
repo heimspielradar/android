@@ -1,6 +1,7 @@
 package app.heimspielradar.android.feature.radar.list
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,18 +17,18 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.SportsBasketball
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.SportsBasketball
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,7 +47,9 @@ import app.heimspielradar.android.core.domain.model.DatePreset
 import app.heimspielradar.android.core.domain.model.GeoPoint
 import app.heimspielradar.android.core.domain.model.Match
 import app.heimspielradar.android.feature.radar.RadarUiState
+import app.heimspielradar.android.feature.radar.filter.DatePresetChipsRow
 import app.heimspielradar.android.feature.radar.filter.FilterBottomSheet
+import app.heimspielradar.android.feature.radar.filter.FloatingFilterPill
 import app.heimspielradar.android.feature.radar.filter.RadarSearchBar
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -76,126 +79,130 @@ fun MatchListScreen(
 ) {
     var showFilterSheet by rememberSaveable { mutableStateOf(false) }
 
-    Column(modifier = modifier.fillMaxSize()) {
-        // Search bar
-        RadarSearchBar(
-            locationLabel = uiState.location.label,
-            radiusKm = uiState.radiusKm,
-            activeFilterCount = uiState.activeFilterCount,
-            placeSuggestions = uiState.placeSuggestions,
-            teamSuggestions = uiState.teamSuggestions,
-            isLocating = uiState.isLocating,
-            isSearching = uiState.isSearchingPlaces || uiState.isSearchingTeams,
-            onSearchPlaces = onSearchPlaces,
-            onSearchTeams = onSearchTeams,
-            onSelectLocation = onSelectLocation,
-            onSelectTeamQuery = onSelectTeamQuery,
-            onClearSuggestions = onClearSuggestions,
-            onLocateMe = onLocateMe,
-            onOpenFilters = { showFilterSheet = true },
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-        )
+    val hasActiveDimensionFilters = uiState.teamQuery.isNotBlank() ||
+        uiState.onlyFollowedTeams ||
+        uiState.selectedGenders.isNotEmpty() ||
+        uiState.selectedAgeClasses.isNotEmpty() ||
+        uiState.selectedSkillLevels.isNotEmpty() ||
+        uiState.selectedLeagueIds.isNotEmpty()
 
-        // Active filter chips row + Filter button
-        ActiveFilterChipsRow(
-            uiState = uiState,
-            onOpenFilters = { showFilterSheet = true },
-            onClearTeamQuery = { onSelectTeamQuery("") },
-            onSetOnlyFollowedTeams = onSetOnlyFollowedTeams,
-            onToggleGender = onToggleGender,
-            onToggleAgeClass = onToggleAgeClass,
-            onToggleSkillLevel = onToggleSkillLevel,
-        )
-
-        // Offline / Error banner
-        val errorMessage = uiState.errorMessage
-        if (errorMessage != null) {
-            StatusBanner(
-                isError = true,
-                text = errorMessage,
-                actionLabel = "Erneut",
-                onAction = {
-                    onDismissError()
-                    onRefresh()
-                },
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Floating-style Search bar
+            RadarSearchBar(
+                locationLabel = uiState.location.label,
+                radiusKm = uiState.radiusKm,
+                placeSuggestions = uiState.placeSuggestions,
+                teamSuggestions = uiState.teamSuggestions,
+                isLocating = uiState.isLocating,
+                isSearching = uiState.isSearchingPlaces || uiState.isSearchingTeams,
+                onSearchPlaces = onSearchPlaces,
+                onSearchTeams = onSearchTeams,
+                onSelectLocation = onSelectLocation,
+                onSelectTeamQuery = onSelectTeamQuery,
+                onClearSuggestions = onClearSuggestions,
+                onLocateMe = onLocateMe,
+                matchCount = uiState.filteredMatches.size,
+                isLoading = uiState.isLoading,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
             )
-        } else if (uiState.isFromCache && uiState.allPoolMatches.isNotEmpty()) {
-            StatusBanner(
-                isError = false,
-                text = "Offline-Modus · Daten aus lokalem Cache",
-                actionLabel = null,
-                onAction = null,
-            )
-        }
 
-        // Pull-to-refresh list / empty state
-        PullToRefreshBox(
-            isRefreshing = uiState.isLoading,
-            onRefresh = onRefresh,
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-        ) {
-            if (uiState.filteredMatches.isEmpty() && !uiState.isLoading) {
-                EmptyMatchesState(
-                    onResetFilters = onResetFilters,
-                    modifier = Modifier.fillMaxSize(),
+            // Quick date preset chips directly below the search bar
+            DatePresetChipsRow(
+                selectedPreset = uiState.datePreset,
+                onSelectPreset = onSetDatePreset,
+            )
+
+            // Active team/dimension filter chips (only when active)
+            if (hasActiveDimensionFilters) {
+                ActiveFilterChipsRow(
+                    uiState = uiState,
+                    onClearTeamQuery = { onSelectTeamQuery("") },
+                    onSetOnlyFollowedTeams = onSetOnlyFollowedTeams,
+                    onToggleGender = onToggleGender,
+                    onToggleAgeClass = onToggleAgeClass,
+                    onToggleSkillLevel = onToggleSkillLevel,
+                    onToggleLeague = onToggleLeague,
+                    modifier = Modifier.padding(top = 4.dp),
                 )
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = 4.dp,
-                        bottom = 24.dp,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    item(key = "match_count_header") {
-                        val count = uiState.filteredMatches.size
-                        val countText = if (count == 1) "1 Spiel gefunden" else "$count Spiele gefunden"
-                        val subtitle = if (uiState.teamQuery.isNotBlank()) {
-                            "Team: ${uiState.teamQuery}"
-                        } else {
-                            "${uiState.location.label} · ${uiState.radiusKm.toInt()} km"
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = countText,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = subtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+            }
 
-                    items(
-                        items = uiState.filteredMatches,
-                        key = { it.id },
-                    ) { match ->
-                        MatchCard(
-                            match = match,
-                            isHomeFollowed = match.homeTeam.id in uiState.followedTeamIds,
-                            isGuestFollowed = match.guestTeam.id in uiState.followedTeamIds,
-                            onClick = { onMatchClick(match.id) },
-                            onShowOnMap = { onShowOnMap(match) },
-                        )
+            // Offline / Error banner
+            val errorMessage = uiState.errorMessage
+            if (errorMessage != null) {
+                StatusBanner(
+                    isError = true,
+                    text = errorMessage,
+                    actionLabel = "Erneut",
+                    onAction = {
+                        onDismissError()
+                        onRefresh()
+                    },
+                )
+            } else if (uiState.isFromCache && uiState.allPoolMatches.isNotEmpty()) {
+                StatusBanner(
+                    isError = false,
+                    text = "Offline-Modus · Daten aus lokalem Cache",
+                    actionLabel = null,
+                    onAction = null,
+                )
+            }
+
+            // Pull-to-refresh list / smart empty state
+            PullToRefreshBox(
+                isRefreshing = uiState.isLoading,
+                onRefresh = onRefresh,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+            ) {
+                if (uiState.filteredMatches.isEmpty() && !uiState.isLoading) {
+                    SmartEmptyMatchesState(
+                        datePreset = uiState.datePreset,
+                        hasOtherFilters = hasActiveDimensionFilters || !uiState.onlyUpcoming || uiState.activeFilterCount > 0,
+                        onSetDatePreset = onSetDatePreset,
+                        onResetFilters = onResetFilters,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(start = 24.dp, end = 24.dp, bottom = 84.dp),
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 8.dp,
+                            bottom = 84.dp,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        items(
+                            items = uiState.filteredMatches,
+                            key = { it.id },
+                        ) { match ->
+                            MatchCard(
+                                match = match,
+                                isHomeFollowed = match.homeTeam.id in uiState.followedTeamIds,
+                                isGuestFollowed = match.guestTeam.id in uiState.followedTeamIds,
+                                onClick = { onMatchClick(match.id) },
+                                onShowOnMap = { onShowOnMap(match) },
+                            )
+                        }
                     }
                 }
             }
         }
+
+        // Bottom-center floating filter pill (spatial coherence with FilterBottomSheet)
+        FloatingFilterPill(
+            activeFilterCount = uiState.activeFilterCount,
+            matchCount = uiState.filteredMatches.size,
+            onClick = { showFilterSheet = true },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 16.dp),
+        )
     }
 
     if (showFilterSheet) {
@@ -218,44 +225,22 @@ fun MatchListScreen(
 @Composable
 private fun ActiveFilterChipsRow(
     uiState: RadarUiState,
-    onOpenFilters: () -> Unit,
     onClearTeamQuery: () -> Unit,
     onSetOnlyFollowedTeams: (Boolean) -> Unit,
     onToggleGender: (String) -> Unit,
     onToggleAgeClass: (String) -> Unit,
     onToggleSkillLevel: (String) -> Unit,
+    onToggleLeague: (Int) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
+    val leagueNamesById = uiState.availableLeagues.associate { it.id to it.name }
+
     LazyRow(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        item(key = "chip_open_filter") {
-            AssistChip(
-                onClick = onOpenFilters,
-                label = {
-                    val count = uiState.activeFilterCount
-                    Text(if (count > 0) "Filter ($count)" else "Filter")
-                },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Default.Tune,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                },
-            )
-        }
-
-        item(key = "chip_date_preset") {
-            FilterChip(
-                selected = true,
-                onClick = onOpenFilters,
-                label = { Text(datePresetLabel(uiState.datePreset)) },
-            )
-        }
-
         if (uiState.teamQuery.isNotBlank()) {
             item(key = "chip_team_query") {
                 InputChip(
@@ -264,7 +249,7 @@ private fun ActiveFilterChipsRow(
                     label = { Text("Team: ${uiState.teamQuery}") },
                     trailingIcon = {
                         Icon(
-                            imageVector = Icons.Default.Close,
+                            imageVector = Icons.Rounded.Close,
                             contentDescription = "Teamsuche entfernen",
                             modifier = Modifier.size(16.dp),
                         )
@@ -281,7 +266,7 @@ private fun ActiveFilterChipsRow(
                     label = { Text("Gefolgte Teams") },
                     trailingIcon = {
                         Icon(
-                            imageVector = Icons.Default.Close,
+                            imageVector = Icons.Rounded.Close,
                             contentDescription = "Filter entfernen",
                             modifier = Modifier.size(16.dp),
                         )
@@ -300,7 +285,7 @@ private fun ActiveFilterChipsRow(
                 label = { Text(gender) },
                 trailingIcon = {
                     Icon(
-                        imageVector = Icons.Default.Close,
+                        imageVector = Icons.Rounded.Close,
                         contentDescription = "Filter entfernen",
                         modifier = Modifier.size(16.dp),
                     )
@@ -318,7 +303,7 @@ private fun ActiveFilterChipsRow(
                 label = { Text(ageClass) },
                 trailingIcon = {
                     Icon(
-                        imageVector = Icons.Default.Close,
+                        imageVector = Icons.Rounded.Close,
                         contentDescription = "Filter entfernen",
                         modifier = Modifier.size(16.dp),
                     )
@@ -336,7 +321,25 @@ private fun ActiveFilterChipsRow(
                 label = { Text(skillLevel) },
                 trailingIcon = {
                     Icon(
-                        imageVector = Icons.Default.Close,
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Filter entfernen",
+                        modifier = Modifier.size(16.dp),
+                    )
+                },
+            )
+        }
+
+        items(
+            items = uiState.selectedLeagueIds.toList(),
+            key = { "league_$it" },
+        ) { leagueId ->
+            InputChip(
+                selected = true,
+                onClick = { onToggleLeague(leagueId) },
+                label = { Text(leagueNamesById[leagueId] ?: "Liga #$leagueId") },
+                trailingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
                         contentDescription = "Filter entfernen",
                         modifier = Modifier.size(16.dp),
                     )
@@ -354,7 +357,7 @@ private fun StatusBanner(
     onAction: (() -> Unit)?,
 ) {
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(12.dp),
         color = if (isError) {
             MaterialTheme.colorScheme.errorContainer
         } else {
@@ -371,7 +374,7 @@ private fun StatusBanner(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                imageVector = if (isError) Icons.Default.ErrorOutline else Icons.Default.CloudOff,
+                imageVector = if (isError) Icons.Rounded.ErrorOutline else Icons.Rounded.CloudOff,
                 contentDescription = null,
                 tint = if (isError) {
                     MaterialTheme.colorScheme.onErrorContainer
@@ -401,47 +404,108 @@ private fun StatusBanner(
 }
 
 @Composable
-private fun EmptyMatchesState(
+private fun SmartEmptyMatchesState(
+    datePreset: DatePreset,
+    hasOtherFilters: Boolean,
+    onSetDatePreset: (DatePreset) -> Unit,
     onResetFilters: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier.padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+    val showDateShortcuts = datePreset == DatePreset.WEEKEND ||
+        datePreset == DatePreset.TODAY ||
+        datePreset == DatePreset.TOMORROW
+
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = Icons.Default.SportsBasketball,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(56.dp),
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(
-            text = "Keine Spiele im aktuellen Filter",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = "Erweitere den Umkreis, wähle einen anderen Zeitraum oder setze die Filter zurück.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(modifier = Modifier.height(20.dp))
-        Button(onClick = onResetFilters) {
-            Text(text = "Filter zurücksetzen")
+        ElevatedCard(
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.elevatedCardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                    modifier = Modifier.size(56.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.SportsBasketball,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(28.dp),
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Text(
+                    text = "Keine Spiele gefunden",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Text(
+                    text = if (showDateShortcuts) {
+                        "Für diesen Zeitraum sind im aktuellen Umkreis keine Spiele angesetzt."
+                    } else {
+                        "Erweitere den Umkreis oder setze aktive Filter zurück."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                if (showDateShortcuts) {
+                    FilledTonalButton(
+                        onClick = { onSetDatePreset(DatePreset.NEXT_WEEKEND) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(text = "Nächstes WE anzeigen")
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    OutlinedButton(
+                        onClick = { onSetDatePreset(DatePreset.ALL) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(text = "Alle 28 Tage anzeigen")
+                    }
+                }
+
+                if (hasOtherFilters) {
+                    if (showDateShortcuts) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        TextButton(onClick = onResetFilters) {
+                            Text(text = "Filter zurücksetzen")
+                        }
+                    } else {
+                        FilledTonalButton(
+                            onClick = onResetFilters,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(text = "Filter zurücksetzen")
+                        }
+                    }
+                }
+            }
         }
     }
-}
-
-private fun datePresetLabel(preset: DatePreset): String = when (preset) {
-    DatePreset.TODAY -> "Heute"
-    DatePreset.TOMORROW -> "Morgen"
-    DatePreset.WEEKEND -> "Wochenende"
-    DatePreset.NEXT_WEEKEND -> "Nächstes WE"
-    DatePreset.ALL -> "Alle Termine"
-    DatePreset.CUSTOM -> "Benutzerdefiniert"
 }

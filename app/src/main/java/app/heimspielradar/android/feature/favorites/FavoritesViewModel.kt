@@ -3,12 +3,10 @@ package app.heimspielradar.android.feature.favorites
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.heimspielradar.android.core.data.MatchesRepository
-import app.heimspielradar.android.core.database.CacheMetaEntity
 import app.heimspielradar.android.core.domain.model.FollowedTeam
-import app.heimspielradar.android.core.domain.model.MapThemeMode
+import app.heimspielradar.android.core.domain.model.Match
 import app.heimspielradar.android.core.domain.model.TeamSuggestion
-import app.heimspielradar.android.core.preferences.UserPreferences
-import app.heimspielradar.android.core.preferences.UserPreferencesRepository
+import app.heimspielradar.android.core.domain.query.MatchQueryEngine
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
@@ -16,19 +14,22 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 data class FavoritesUiState(
     val followedTeams: List<FollowedTeam> = emptyList(),
+    val upcomingMatches: List<Match> = emptyList(),
+    val isLoadingMatches: Boolean = false,
+    val matchesError: String? = null,
     val searchQuery: String = "",
     val searchResults: List<TeamSuggestion> = emptyList(),
     val isSearching: Boolean = false,
     val searchError: String? = null,
-    val preferences: UserPreferences = UserPreferences(),
-    val cacheMeta: CacheMetaEntity? = null,
-    val isRefreshingCache: Boolean = false,
     val statusMessage: String? = null,
 ) {
     val followedTeamIds: Set<Int>
@@ -42,44 +43,82 @@ private data class SearchState(
     val error: String? = null,
 )
 
-private data class SyncUiState(
-    val isRefreshing: Boolean = false,
-    val statusMessage: String? = null,
+private data class FollowedMatchesState(
+    val remoteMatches: List<Match> = emptyList(),
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null,
 )
 
 @HiltViewModel
 class FavoritesViewModel @Inject constructor(
     private val matchesRepository: MatchesRepository,
-    private val userPreferencesRepository: UserPreferencesRepository,
 ) : ViewModel() {
 
     private val searchState = MutableStateFlow(SearchState())
-    private val syncUiState = MutableStateFlow(SyncUiState())
+    private val followedMatchesState = MutableStateFlow(FollowedMatchesState())
+    private val statusMessage = MutableStateFlow<String?>(null)
     private var searchJob: Job? = null
+    private var manualRefreshJob: Job? = null
 
     val uiState: StateFlow<FavoritesUiState> = combine(
         matchesRepository.observeFollowedTeams(),
-        matchesRepository.observeCacheMeta(),
-        userPreferencesRepository.preferences,
+        matchesRepository.observeCachedMatches(),
+        followedMatchesState,
         searchState,
-        syncUiState,
-    ) { followedTeams, cacheMeta, preferences, search, sync ->
+        statusMessage,
+    ) { followedTeams, cachedMatches, remoteState, search, message ->
+        val followedIds = followedTeams.map { it.teamId }.toSet()
+        val upcomingMatches = if (followedIds.isEmpty()) {
+            emptyList()
+        } else {
+            val cutoff = MatchQueryEngine.getUpcomingCutoffBerlin()
+            val mergedById = LinkedHashMap<Int, Match>()
+            for (match in cachedMatches) {
+                if (match.homeTeam.id in followedIds || match.guestTeam.id in followedIds) {
+                    mergedById[match.id] = match
+                }
+            }
+            for (match in remoteState.remoteMatches) {
+                if (match.homeTeam.id in followedIds || match.guestTeam.id in followedIds) {
+                    mergedById[match.id] = match
+                }
+            }
+            mergedById.values
+                .filter { MatchQueryEngine.isMatchUpcoming(it, cutoff) }
+                .sortedWith(MatchQueryEngine::compareMatchesChronologically)
+        }
+
         FavoritesUiState(
             followedTeams = followedTeams,
+            upcomingMatches = upcomingMatches,
+            isLoadingMatches = remoteState.isLoading,
+            matchesError = remoteState.errorMessage,
             searchQuery = search.query,
             searchResults = search.results,
             isSearching = search.isSearching,
             searchError = search.error,
-            preferences = preferences,
-            cacheMeta = cacheMeta,
-            isRefreshingCache = sync.isRefreshing,
-            statusMessage = sync.statusMessage,
+            statusMessage = message,
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = FavoritesUiState(),
     )
+
+    init {
+        viewModelScope.launch {
+            matchesRepository.observeFollowedTeamIds()
+                .map { it.sorted() }
+                .distinctUntilChanged()
+                .collectLatest { ids ->
+                    if (ids.isEmpty()) {
+                        followedMatchesState.value = FollowedMatchesState()
+                    } else {
+                        fetchFollowedMatches(ids)
+                    }
+                }
+        }
+    }
 
     fun searchTeams(query: String) {
         searchJob?.cancel()
@@ -120,9 +159,7 @@ class FavoritesViewModel @Inject constructor(
         viewModelScope.launch {
             matchesRepository.followTeamSuggestion(suggestion)
             searchState.value = SearchState()
-            syncUiState.value = syncUiState.value.copy(
-                statusMessage = "${suggestion.name} zu Favoriten hinzugefügt.",
-            )
+            statusMessage.value = "${suggestion.name} zu Favoriten hinzugefügt."
         }
     }
 
@@ -132,50 +169,38 @@ class FavoritesViewModel @Inject constructor(
         }
     }
 
-    fun setMapThemeMode(mode: MapThemeMode) {
-        viewModelScope.launch {
-            userPreferencesRepository.setMapThemeMode(mode)
-        }
-    }
-
-    fun setShowRadiusCircle(show: Boolean) {
-        viewModelScope.launch {
-            userPreferencesRepository.setShowRadiusCircle(show)
-        }
-    }
-
-    fun setDefaultRadiusKm(radiusKm: Int) {
-        val clamped = radiusKm.coerceIn(MIN_RADIUS_KM, MAX_RADIUS_KM)
-        viewModelScope.launch {
-            userPreferencesRepository.setDefaultRadiusKm(clamped)
-        }
-    }
-
-    fun refreshCache() {
-        if (syncUiState.value.isRefreshing) return
-        val prefs = uiState.value.preferences
-        viewModelScope.launch {
-            syncUiState.value = SyncUiState(isRefreshing = true)
-            val outcome = matchesRepository.syncMasterpool(
-                lat = prefs.lastLocation.latitude,
-                lng = prefs.lastLocation.longitude,
-                requestedRadiusKm = prefs.defaultRadiusKm.toDouble(),
-                forceRefresh = true,
-            )
-            syncUiState.value = SyncUiState(
-                isRefreshing = false,
-                statusMessage = outcome.errorMessage
-                    ?: "Cache aktualisiert (${outcome.matches.size} Spiele).",
-            )
+    fun refreshFollowedMatches() {
+        val ids = uiState.value.followedTeamIds.sorted()
+        if (ids.isEmpty()) return
+        manualRefreshJob?.cancel()
+        manualRefreshJob = viewModelScope.launch {
+            fetchFollowedMatches(ids)
         }
     }
 
     fun clearStatusMessage() {
-        syncUiState.value = syncUiState.value.copy(statusMessage = null)
+        statusMessage.value = null
     }
 
-    companion object {
-        const val MIN_RADIUS_KM: Int = 10
-        const val MAX_RADIUS_KM: Int = 100
+    private suspend fun fetchFollowedMatches(teamIds: List<Int>) {
+        followedMatchesState.value = followedMatchesState.value.copy(
+            isLoading = true,
+            errorMessage = null,
+        )
+        matchesRepository.searchMatchesByTeam(teamIds = teamIds)
+            .onSuccess { matches ->
+                followedMatchesState.value = FollowedMatchesState(
+                    remoteMatches = matches,
+                    isLoading = false,
+                    errorMessage = null,
+                )
+            }
+            .onFailure { error ->
+                followedMatchesState.value = followedMatchesState.value.copy(
+                    isLoading = false,
+                    errorMessage = error.localizedMessage
+                        ?: "Kommende Spiele konnten nicht aktualisiert werden.",
+                )
+            }
     }
 }

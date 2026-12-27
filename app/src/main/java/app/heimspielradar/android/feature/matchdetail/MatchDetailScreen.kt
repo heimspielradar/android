@@ -8,6 +8,8 @@ import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,15 +21,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Directions
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsNone
@@ -36,16 +41,16 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -62,8 +67,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -176,6 +183,7 @@ fun MatchDetailScreen(
                         text = uiState.errorMessage ?: "Spiel konnte nicht geladen werden.",
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.error,
+                        textAlign = TextAlign.Center,
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Button(onClick = viewModel::retry) {
@@ -193,28 +201,23 @@ fun MatchDetailScreen(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    item(key = "header") {
-                        MatchHeaderCard(match = match)
-                    }
-
-                    if (match.isFeatured) {
-                        item(key = "top_match") {
-                            TopMatchExplanationCard(match = match)
-                        }
-                    }
-
-                    item(key = "follow_teams") {
-                        FollowTeamsSection(
-                            homeTeam = match.homeTeam,
-                            guestTeam = match.guestTeam,
+                    item(key = "hero") {
+                        HeroMatchCard(
+                            match = match,
                             isHomeFollowed = uiState.isHomeTeamFollowed,
                             isGuestFollowed = uiState.isGuestTeamFollowed,
                             onToggleFollow = viewModel::toggleFollowTeam,
                         )
                     }
 
+                    if (match.isFeatured) {
+                        item(key = "top_match") {
+                            TopMatchCard(match = match)
+                        }
+                    }
+
                     item(key = "reminder") {
-                        ReminderSection(
+                        ReminderCard(
                             match = match,
                             activeReminder = uiState.activeReminder,
                             onSelectOffset = { offset ->
@@ -250,127 +253,271 @@ fun MatchDetailScreen(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MatchHeaderCard(match: Match) {
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+private fun HeroMatchCard(
+    match: Match,
+    isHomeFollowed: Boolean,
+    isGuestFollowed: Boolean,
+    onToggleFollow: (Team) -> Unit,
+) {
+    ElevatedCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 3.dp),
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                match.league?.let { league ->
+                match.league?.name?.takeIf { it.isNotBlank() }?.let { leagueName ->
                     Surface(
                         color = MaterialTheme.colorScheme.secondaryContainer,
-                        shape = MaterialTheme.shapes.small,
+                        shape = RoundedCornerShape(50),
                     ) {
                         Text(
-                            text = league.name,
+                            text = leagueName,
                             style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                         )
                     }
                 }
 
-                if (match.isCancelled) {
-                    StatusBadge(text = "Abgesagt")
-                } else if (match.isWithdrawn) {
-                    StatusBadge(text = "Zurückgezogen")
-                }
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Schedule,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    text = formatKickoffDateTime(match.kickoffDate, match.kickoffTime),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = match.homeTeam.name,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = "vs.",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = match.guestTeam.name,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-
-            if (!match.result.isNullOrBlank()) {
-                HorizontalDivider()
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(50),
                 ) {
-                    Text(
-                        text = if (match.confirmed) "Endergebnis" else "Ergebnis (vorläufig)",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        shape = MaterialTheme.shapes.small,
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
+                        Icon(
+                            imageVector = Icons.Default.Schedule,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
                         Text(
-                            text = match.result,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                            text = formatKickoffDateTime(match.kickoffDate, match.kickoffTime),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
+            }
+
+            if (match.isCancelled || match.isWithdrawn) {
+                val statusLabel = if (match.isCancelled) {
+                    "Dieses Spiel wurde abgesagt."
+                } else {
+                    "Dieses Spiel wurde zurückgezogen."
+                }
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Info,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                        Text(
+                            text = statusLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                TeamHeroBlock(
+                    roleLabel = "Heim",
+                    team = match.homeTeam,
+                    isFollowed = isHomeFollowed,
+                    onToggleFollow = { onToggleFollow(match.homeTeam) },
+                )
+
+                val result = match.result?.takeIf { it.isNotBlank() }
+                if (result != null) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = RoundedCornerShape(16.dp),
+                        ) {
+                            Text(
+                                text = result,
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                            )
+                        }
+                        Text(
+                            text = if (match.confirmed) "Endergebnis" else "Vorläufiges Ergebnis",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        HorizontalDivider(modifier = Modifier.weight(1f))
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(50),
+                        ) {
+                            Text(
+                                text = "vs.",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                            )
+                        }
+                        HorizontalDivider(modifier = Modifier.weight(1f))
+                    }
+                }
+
+                TeamHeroBlock(
+                    roleLabel = "Gast",
+                    team = match.guestTeam,
+                    isFollowed = isGuestFollowed,
+                    onToggleFollow = { onToggleFollow(match.guestTeam) },
+                )
             }
         }
     }
 }
 
 @Composable
-private fun StatusBadge(text: String) {
-    Surface(
-        color = MaterialTheme.colorScheme.errorContainer,
-        shape = MaterialTheme.shapes.small,
+private fun TeamHeroBlock(
+    roleLabel: String,
+    team: Team,
+    isFollowed: Boolean,
+    onToggleFollow: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(
-            text = text,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onErrorContainer,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            text = roleLabel.uppercase(Locale.GERMAN),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = team.name,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        FollowTeamPill(
+            isFollowed = isFollowed,
+            onClick = onToggleFollow,
         )
     }
 }
 
 @Composable
-private fun TopMatchExplanationCard(match: Match) {
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+private fun FollowTeamPill(
+    isFollowed: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color = if (isFollowed) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surface
+        },
+        border = if (isFollowed) {
+            null
+        } else {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        },
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Icon(
+                imageVector = if (isFollowed) Icons.Default.Star else Icons.Outlined.StarOutline,
+                contentDescription = null,
+                modifier = Modifier.size(15.dp),
+                tint = if (isFollowed) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+            Text(
+                text = if (isFollowed) "Folge ich" else "Team folgen",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = if (isFollowed) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun TopMatchCard(match: Match) {
+    val isDark = isSystemInDarkTheme()
+    val containerColor = if (isDark) Color(0xFF2E2208) else Color(0xFFFFF8E1)
+    val borderColor = if (isDark) Color(0xFF6E4F0D) else Color(0xFFFFD54F)
+    val accentColor = if (isDark) Color(0xFFFBBF24) else Color(0xFFB45309)
+    val badgeBgColor = if (isDark) Color(0xFF4A360B) else Color(0xFFFEF08A)
+    val onContainerColor = if (isDark) Color(0xFFFEF3C7) else Color(0xFF451A03)
+    val secondaryTextColor = if (isDark) Color(0xFFFDE68A).copy(alpha = 0.8f) else Color(0xFF78350F)
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        border = BorderStroke(1.dp, borderColor),
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -384,29 +531,49 @@ private fun TopMatchExplanationCard(match: Match) {
                     Icon(
                         imageVector = Icons.Default.EmojiEvents,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = accentColor,
+                        modifier = Modifier.size(22.dp),
                     )
                     Text(
                         text = "Top-Match",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
+                        color = onContainerColor,
                     )
                 }
 
-                val meta = match.featuredMeta
-                if (meta is TopMatchMeta.Algorithm) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.tertiaryContainer,
-                        shape = MaterialTheme.shapes.small,
-                    ) {
-                        Text(
-                            text = "${meta.score} Punkte",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        )
+                when (val meta = match.featuredMeta) {
+                    is TopMatchMeta.Algorithm -> {
+                        Surface(
+                            color = badgeBgColor,
+                            shape = RoundedCornerShape(50),
+                        ) {
+                            Text(
+                                text = "${meta.score} Pkt.",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = accentColor,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
                     }
+
+                    is TopMatchMeta.Admin -> {
+                        Surface(
+                            color = badgeBgColor,
+                            shape = RoundedCornerShape(50),
+                        ) {
+                            Text(
+                                text = "Redaktionstipp",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = accentColor,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+
+                    null -> Unit
                 }
             }
 
@@ -414,154 +581,62 @@ private fun TopMatchExplanationCard(match: Match) {
                 Text(
                     text = match.featuredReason,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Medium,
+                    color = onContainerColor,
                 )
             }
 
-            when (val meta = match.featuredMeta) {
-                is TopMatchMeta.Algorithm -> {
-                    if (meta.factors.isNotEmpty()) {
-                        HorizontalDivider()
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            meta.factors.forEach { factor ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.Top,
-                                ) {
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                                    ) {
-                                        Text(
-                                            text = factor.name,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Medium,
-                                        )
-                                        if (factor.description.isNotBlank()) {
-                                            Text(
-                                                text = factor.description,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.width(12.dp))
+            val algorithmMeta = match.featuredMeta as? TopMatchMeta.Algorithm
+            if (algorithmMeta != null && algorithmMeta.factors.isNotEmpty()) {
+                HorizontalDivider(color = borderColor.copy(alpha = 0.6f))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    algorithmMeta.factors.forEach { factor ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Surface(
+                                color = badgeBgColor,
+                                shape = RoundedCornerShape(8.dp),
+                            ) {
+                                Text(
+                                    text = "+${factor.points}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = accentColor,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(1.dp),
+                            ) {
+                                Text(
+                                    text = factor.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = onContainerColor,
+                                )
+                                if (factor.description.isNotBlank()) {
                                     Text(
-                                        text = "+${factor.points}",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.primary,
+                                        text = factor.description,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = secondaryTextColor,
                                     )
                                 }
                             }
                         }
                     }
                 }
-
-                is TopMatchMeta.Admin -> {
-                    Text(
-                        text = "Redaktionelle Empfehlung",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                null -> Unit
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FollowTeamsSection(
-    homeTeam: Team,
-    guestTeam: Team,
-    isHomeFollowed: Boolean,
-    isGuestFollowed: Boolean,
-    onToggleFollow: (Team) -> Unit,
-) {
-    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(
-                text = "Teams folgen",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-
-            TeamFollowRow(
-                label = "Heimteam",
-                team = homeTeam,
-                isFollowed = isHomeFollowed,
-                onClick = { onToggleFollow(homeTeam) },
-            )
-            TeamFollowRow(
-                label = "Gastteam",
-                team = guestTeam,
-                isFollowed = isGuestFollowed,
-                onClick = { onToggleFollow(guestTeam) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun TeamFollowRow(
-    label: String,
-    team: Team,
-    isFollowed: Boolean,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = team.name,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        if (isFollowed) {
-            FilledTonalButton(onClick = onClick) {
-                Icon(
-                    imageVector = Icons.Default.Star,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Folge ich")
-            }
-        } else {
-            OutlinedButton(onClick = onClick) {
-                Icon(
-                    imageVector = Icons.Outlined.StarOutline,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Folgen")
-            }
-        }
-    }
-}
-
-@Composable
-private fun ReminderSection(
+private fun ReminderCard(
     match: Match,
     activeReminder: MatchReminder?,
     onSelectOffset: (Int) -> Unit,
@@ -571,12 +646,15 @@ private fun ReminderSection(
         !match.kickoffDate.isNullOrBlank() &&
         !match.kickoffTime.isNullOrBlank()
 
-    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+    OutlinedCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -590,6 +668,7 @@ private fun ReminderSection(
                     },
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
                 )
                 Text(
                     text = "Tip-off-Erinnerung",
@@ -598,20 +677,10 @@ private fun ReminderSection(
                 )
             }
 
-            Text(
-                text = when {
-                    !canSchedule -> "Für dieses Spiel kann keine Erinnerung gesetzt werden."
-                    activeReminder != null ->
-                        "Aktiv: ${ReminderScheduler.offsetLabel(activeReminder.offsetMinutes)} vor Tip-off (erneut tippen zum Deaktivieren)"
-                    else -> "Erhalte eine lokale Benachrichtigung vor Spielbeginn:"
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 ReminderScheduler.OFFSET_OPTIONS.forEach { offset ->
                     val selected = activeReminder?.offsetMinutes == offset
@@ -634,6 +703,43 @@ private fun ReminderSection(
                     )
                 }
             }
+
+            if (activeReminder != null && canSchedule) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = "Erinnerung aktiv: ${ReminderScheduler.offsetLabel(activeReminder.offsetMinutes)} vor Tip-off. Erneut tippen zum Entfernen.",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                }
+            } else {
+                Text(
+                    text = if (canSchedule) {
+                        "Wähle einen Zeitpunkt für eine lokale Benachrichtigung vor Spielbeginn."
+                    } else {
+                        "Für dieses Spiel kann keine Erinnerung gesetzt werden."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -644,27 +750,52 @@ private fun VenueNavigationCard(
     distanceKm: Double?,
     onStartNavigation: (Venue) -> Unit,
 ) {
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+    ElevatedCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Default.LocationOn,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    text = "Halle & Anfahrt",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.LocationOn,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Text(
+                        text = "Halle & Anfahrt",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+
+                if (distanceKm != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = RoundedCornerShape(50),
+                    ) {
+                        Text(
+                            text = String.format(Locale.GERMAN, "%.1f km", distanceKm),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
             }
 
             if (venue == null) {
@@ -674,32 +805,30 @@ private fun VenueNavigationCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
-                Text(
-                    text = venue.name,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                )
-
-                val addressLine = formatVenueAddress(venue)
-                if (addressLine.isNotBlank()) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = addressLine,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = venue.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
-                }
 
-                if (distanceKm != null) {
-                    Text(
-                        text = String.format(Locale.GERMAN, "%.1f km entfernt", distanceKm),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
+                    val addressLine = formatVenueAddress(venue)
+                    if (addressLine.isNotBlank()) {
+                        Text(
+                            text = addressLine,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
 
                 Button(
                     onClick = { onStartNavigation(venue) },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(14.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Default.Directions,
@@ -707,7 +836,11 @@ private fun VenueNavigationCard(
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Route starten")
+                    Text(
+                        text = "Route starten",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
             }
         }
