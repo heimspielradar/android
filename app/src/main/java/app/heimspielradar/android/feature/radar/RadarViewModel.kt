@@ -256,6 +256,7 @@ class RadarViewModel @Inject constructor(
             it.copy(
                 teamQuery = trimmed,
                 teamSuggestions = emptyList(),
+                datePreset = if (trimmed.isNotEmpty()) DatePreset.ALL else it.datePreset,
             )
         }
         if (trimmed.isNotEmpty()) {

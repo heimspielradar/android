@@ -10,6 +10,9 @@ import app.heimspielradar.android.core.domain.query.MatchQueryEngine
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -17,7 +20,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -68,18 +70,26 @@ class FavoritesViewModel @Inject constructor(
         statusMessage,
     ) { followedTeams, cachedMatches, remoteState, search, message ->
         val followedIds = followedTeams.map { it.teamId }.toSet()
-        val upcomingMatches = if (followedIds.isEmpty()) {
+        val followedNames = followedTeams.map { it.name.trim().lowercase() }.toSet()
+
+        fun matchesFollowed(match: Match): Boolean =
+            match.homeTeam.id in followedIds ||
+                match.guestTeam.id in followedIds ||
+                match.homeTeam.name.trim().lowercase() in followedNames ||
+                match.guestTeam.name.trim().lowercase() in followedNames
+
+        val upcomingMatches = if (followedTeams.isEmpty()) {
             emptyList()
         } else {
             val cutoff = MatchQueryEngine.getUpcomingCutoffBerlin()
             val mergedById = LinkedHashMap<Int, Match>()
             for (match in cachedMatches) {
-                if (match.homeTeam.id in followedIds || match.guestTeam.id in followedIds) {
+                if (matchesFollowed(match)) {
                     mergedById[match.id] = match
                 }
             }
             for (match in remoteState.remoteMatches) {
-                if (match.homeTeam.id in followedIds || match.guestTeam.id in followedIds) {
+                if (matchesFollowed(match)) {
                     mergedById[match.id] = match
                 }
             }
@@ -107,14 +117,13 @@ class FavoritesViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            matchesRepository.observeFollowedTeamIds()
-                .map { it.sorted() }
+            matchesRepository.observeFollowedTeams()
                 .distinctUntilChanged()
-                .collectLatest { ids ->
-                    if (ids.isEmpty()) {
+                .collectLatest { teams ->
+                    if (teams.isEmpty()) {
                         followedMatchesState.value = FollowedMatchesState()
                     } else {
-                        fetchFollowedMatches(ids)
+                        fetchFollowedMatches(teams)
                     }
                 }
         }
@@ -170,11 +179,11 @@ class FavoritesViewModel @Inject constructor(
     }
 
     fun refreshFollowedMatches() {
-        val ids = uiState.value.followedTeamIds.sorted()
-        if (ids.isEmpty()) return
+        val teams = uiState.value.followedTeams
+        if (teams.isEmpty()) return
         manualRefreshJob?.cancel()
         manualRefreshJob = viewModelScope.launch {
-            fetchFollowedMatches(ids)
+            fetchFollowedMatches(teams)
         }
     }
 
@@ -182,25 +191,47 @@ class FavoritesViewModel @Inject constructor(
         statusMessage.value = null
     }
 
-    private suspend fun fetchFollowedMatches(teamIds: List<Int>) {
+    /**
+     * Fetches matches by team name (in addition to teamId) because DBB assigns distinct
+     * team IDs for cup (Pokal) vs. league competitions for the same club team.
+     */
+    private suspend fun fetchFollowedMatches(teams: List<FollowedTeam>) {
         followedMatchesState.value = followedMatchesState.value.copy(
             isLoading = true,
             errorMessage = null,
         )
-        matchesRepository.searchMatchesByTeam(teamIds = teamIds)
-            .onSuccess { matches ->
-                followedMatchesState.value = FollowedMatchesState(
-                    remoteMatches = matches,
-                    isLoading = false,
-                    errorMessage = null,
-                )
+
+        val results = coroutineScope {
+            teams.map { team ->
+                async { matchesRepository.searchMatchesByTeam(teamQuery = team.name) }
+            }.awaitAll()
+        }
+
+        val merged = LinkedHashMap<Int, Match>()
+        var firstError: String? = null
+        for (result in results) {
+            result.onSuccess { matches ->
+                for (match in matches) {
+                    merged[match.id] = match
+                }
+            }.onFailure { error ->
+                if (firstError == null) {
+                    firstError = error.localizedMessage
+                }
             }
-            .onFailure { error ->
-                followedMatchesState.value = followedMatchesState.value.copy(
-                    isLoading = false,
-                    errorMessage = error.localizedMessage
-                        ?: "Kommende Spiele konnten nicht aktualisiert werden.",
-                )
-            }
+        }
+
+        if (merged.isEmpty() && firstError != null) {
+            followedMatchesState.value = followedMatchesState.value.copy(
+                isLoading = false,
+                errorMessage = firstError ?: "Kommende Spiele konnten nicht aktualisiert werden.",
+            )
+        } else {
+            followedMatchesState.value = FollowedMatchesState(
+                remoteMatches = merged.values.toList(),
+                isLoading = false,
+                errorMessage = null,
+            )
+        }
     }
 }
